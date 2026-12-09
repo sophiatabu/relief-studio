@@ -191,7 +191,8 @@ $('addLight').onclick=()=>{
 $('addHighlight').onclick=()=>{if(sources.length>=8)return;const s={...highlightSource(),id:'added-'+lightSerial++};sources.push(s);selectedLight=s.id;renderLightPicker();refreshLight();};
 $('addDarkness').onclick=()=>{if(sources.length>=8)return;const s={...LIGHT_DEFAULTS,kind:'dark',blendMode:'multiply',richness:.35,id:'added-'+lightSerial,name:'Затемнение '+(++lightSerial),power:.3,softness:3,azimuth:-135,elevation:25,distance:1.8,enabled:true,color:'#36313f'};sources.push(s);selectedLight=s.id;renderLightPicker();refreshLight();};
 let finalCompositeSamples=-1;
-function resetTrace(){
+function resetTrace(preserveRecovery=false){
+ if(!preserveRecovery)renderRecoveryAttempts=0;
  finalCompositeSamples=-1;renderFailed=false;healthChecked=false;$('error').hidden=true;tracer?.reset();$('samples').textContent='0 / '+(exporting?512:desiredSamples);$('progress').style.width='0%';$('status').textContent='Уточняем изображение…';requestRender();
 }
 controls.addEventListener('change',()=>{if(physical())tracer?.updateCamera();updateLightMarkers();resetTrace();refreshResetVisibility();});
@@ -425,7 +426,7 @@ transparentLabel.hidden=true;
 const exportDialog=createExportDialog(()=>({scene,camera,model,contour:structuredClone(contour),exposure:settings.exposure,name:assetKey}),value=>{exporting=value;controls.enabled=!value;document.querySelector('main').inert=value;document.querySelector('header').inert=value;$('exportButton').disabled=value;$('exportButton').textContent=value?'Рендерим PNG…':'Скачать PNG';},download);
 $('exportButton').onclick=()=>{if(!busy&&!contextUnavailable&&model)exportDialog.open();};
 const renderIsHealthy=createRenderHealthCheck();
-let renderFailed=false,healthChecked=false;
+let renderFailed=false,healthChecked=false,renderRecoveryAttempts=0;
 let lastProgress=0;
 let animationRunning=false;
 let lastTileCount=0;
@@ -451,7 +452,19 @@ function animate(t){
   lastProgress=t;const n=Math.floor(tracer.samples);$('samples').textContent=n+' / '+target;$('progress').style.width=Math.min(100,n/target*100)+'%';
   updateComparisonPreview();
   $('status').textContent=tracer.isCompiling?'Готовлю освещение…':exporting?'Рендер PNG 1024 × 1024…':n>=target?'Превью готово':'Уточняем изображение…';
-  if(n>=target&&!healthChecked){healthChecked=true;if(!renderIsHealthy(renderer.domElement)){renderFailed=true;exporting=false;$('testAssets').disabled=false;$('exportButton').disabled=true;$('exportButton').textContent='Скачать PNG';error(new Error('Браузер вывел чёрный силуэт вместо материалов. Изображение не сохранено. Перезагрузите страницу; если ошибка повторится, попробуйте другой браузер с аппаратным ускорением.'));return;}}
+  if(n>=target&&!healthChecked){
+   healthChecked=true;
+   if(!renderIsHealthy(renderer.domElement)){
+    if(renderRecoveryAttempts++===0){
+     contourEffects.invalidateGeometry();tracer.dispose();tracer=null;
+     scene.updateMatrixWorld(true);ensureTracer().setScene(scene,camera);
+     resetTrace(true);$('status').textContent='Восстанавливаем материалы превью…';
+     return true;
+    }
+    renderFailed=true;exporting=false;$('testAssets').disabled=false;$('exportButton').disabled=true;
+    error(new Error('Не удалось восстановить материалы превью после повторного расчёта.'));return;
+   }
+  }
   if(n>=target&&!renderFailed&&!exporting)$('exportButton').disabled=false;
 
  }

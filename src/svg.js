@@ -62,6 +62,18 @@ export function ribbonCoverage(loops){
  const box=(maxX-minX)*(maxY-minY);if(box<=0)return 1;
  return Math.abs(loops.reduce((area,loop)=>area+C.Clipper.Area(loop),0))/box;
 }
+// Broad filled plates and inner dark areas stay independently editable enamel.
+// Narrow expanded strokes continue to join the metal contour.
+export function isSolidPlatePaint(paint,bounds){
+ if(paint?.role!=='fill'||!paint.loops?.length)return false;
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const point of paint.loops.flat()){
+  minX=Math.min(minX,point.X);minY=Math.min(minY,point.Y);
+  maxX=Math.max(maxX,point.X);maxY=Math.max(maxY,point.Y);
+ }
+ const box=(maxX-minX)*(maxY-minY),extent=(bounds.maxX-bounds.minX)*(bounds.maxY-bounds.minY);
+ return extent>0&&box/extent>=.02&&ribbonCoverage(paint.loops)>=.5;
+}
 export function isMetalFill(color,strokeColors=new Set()){
  const hex=color.getHexString();if(strokeColors.has(hex))return true;
  const value=parseInt(hex,16),r=value>>16,g=value>>8&255,b=value&255;
@@ -226,7 +238,8 @@ export function readSVG(text,name,flatten){
  // In badge artwork, dark neutral vector fills are expanded metal paths.
  // A fill that uses the stroke colour is metal regardless of its area: broad
  // junctions must merge with neighbouring strokes instead of becoming enamel.
- const expandedRims=new Set(visible.filter(p=>p.role==='fill'&&!p.gradient&&isMetalFill(p.color,strokeColors)));
+ const platePaints=new Set(paints.filter(p=>isSolidPlatePaint(p,{minX,minY,maxX,maxY})).map(p=>p.sourceId));
+ const expandedRims=new Set(visible.filter(p=>!platePaints.has(p.sourceId)&&p.role==='fill'&&!p.gradient&&isMetalFill(p.color,strokeColors)));
  const regions=[];
  for(const [i,p]of visible.entries())if(p.role==='fill'&&!expandedRims.has(p)){
   const c=p.color.clone().convertLinearToSRGB();
@@ -239,6 +252,6 @@ export function readSVG(text,name,flatten){
  for(const p of visible.filter(p=>p.role==='rim'&&p.gradient))regions.push({id:p.sourceId,sourcePaintIds:[p.sourceId],role:'enamel',gradient:p.gradient,svgAppearance:true,color:{r:1,g:1,b:1},loops:norm(p.loops)});
  const rims=visible.filter(p=>p.role==='rim'&&!p.gradient);if(rims.length)regions.push({id:'svg-rim',sourcePaintIds:rims.map(p=>p.sourceId),role:'rim',renderLoops:norm(polygonBoolean(renderRims)),redundantOutlines:redundant.size,color:{r:.5,g:.5,b:.5},loops:norm(polygonBoolean(rims.flatMap(p=>p.loops)))});
  if(expandedRims.size){const loops=polygonBoolean([...expandedRims].flatMap(p=>p.loops)),source=[...expandedRims][0].color.clone().convertLinearToSRGB();regions.push({id:'svg-expanded-rim',sourcePaintIds:[...expandedRims].map(p=>p.sourceId),role:'rim',renderLoops:norm(loops),color:{r:.5,g:.5,b:.5},validationColor:{r:source.r,g:source.g,b:source.b},validationPaints:[...expandedRims].map(p=>{const c=p.color.clone().convertLinearToSRGB();return{color:{r:c.r,g:c.g,b:c.b},loops:norm(p.loops)};}),loops:norm(loops)});}
- const editablePaints=paints.map(p=>({id:p.sourceId,label:p.label,paint:p.role,gradient:p.gradient,solidSvgFill:!p.gradient&&!hasAppearance,role:p.gradient?'enamel':p.role==='rim'||isMetalFill(p.color,strokeColors)?'rim':'enamel',color:'#'+p.color.getHexString(),loops:norm(p.loops)}));
+ const editablePaints=paints.map(p=>({id:p.sourceId,label:p.label,paint:p.role,gradient:p.gradient,solidSvgFill:!p.gradient&&!hasAppearance,role:platePaints.has(p.sourceId)||p.gradient?'enamel':p.role==='rim'||isMetalFill(p.color,strokeColors)?'rim':'enamel',color:'#'+p.color.getHexString(),loops:norm(p.loops)}));
  return{hasAppearance,effects,editablePaints,key:'custom',name,viewBox:[0,0,304,304],strokeWidth:strokeWidths.length?strokeWidths.sort((a,b)=>a-b)[Math.floor(strokeWidths.length/2)]*scale:undefined,sourceBounds:{minX:minX/S,minY:minY/S,maxX:maxX/S,maxY:maxY/S},regions};
 }
