@@ -4,7 +4,17 @@ export function createLightCards(root,{change,remove,reset,dirty}){
  const cards=new Map();
  const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;};
  const format=(key,value)=>['azimuth','elevation'].includes(key)?Math.round(value)+'°':key==='softness'?Number(value).toFixed(1):Math.round(value*100)+'%';
+ const shadows=el('div','shadow-richness');
+ document.getElementById('contourControls').prepend(shadows);
  function render(sources,selected){
+  shadows.replaceChildren();
+  const multiple=sources.filter(s=>s.kind==='dark').length>1;
+  if(!sources.some(s=>s.kind==='dark')){
+   const add=el('button','quiet','Сочность в тени · добавить затемнение');
+   add.type='button';add.disabled=sources.length>=8;
+   add.onclick=()=>document.getElementById('addDarkness').click();
+   shadows.append(add);
+  }
   cards.clear();root.replaceChildren();let lightNumber=0,darkNumber=0,stripNumber=0;
   for(const source of sources){
    const dark=source.kind==='dark',strip=source.shape==='strip',number=dark?++darkNumber:strip?++stripNumber:++lightNumber,title=strip?'Свет для бликов'+(number>1?' '+number:''):(dark?'Затемнение':'Свет')+' '+number;
@@ -23,20 +33,26 @@ export function createLightCards(root,{change,remove,reset,dirty}){
    slider(influence,'contourInfluence','На контуре',0,1,.01);
    card.append(influence);
    const detail=el('details','source-details');detail.append(el('summary','',dark?'Положение':'Цвет и положение'));
-   const blendParent=dark?card:detail;
+   const blendParent=dark?el('div','source-card dark'):detail;
+   if(dark){
+    shadows.append(blendParent);
+    if(multiple)blendParent.append(el('strong','',title));
+   }
    const blendLabel=el('label','inline-check'),blend=el('input');blend.type='checkbox';blend.setAttribute('aria-label',title+': '+(dark?'Сочнее в тенях':'мягкое высветление'));blend.onchange=()=>{source.blendMode=blend.checked?(dark?'multiply':'screen'):(dark?'neutral':'none');change(source);};blendLabel.append(blend,el('span','',dark?'Сочнее в тенях':'Мягко высветлять цвета'));blendParent.append(blendLabel);blendLabel.hidden=strip;
    slider(blendParent,'richness',dark?'Сочность в тени':'Сила высветления',0,1,dark ? .01 : .05);if(strip)detail.lastElementChild.hidden=true;
    let color;
    if(!dark){const label=el('label','source-colour','Цвет света');color=el('input');color.type='color';color.setAttribute('aria-label',title+': цвет света');color.oninput=()=>{source.color=color.value;change(source);};label.append(color);const colorReset=resetButton('Сбросить '+title+': цвет света',()=>reset(source,'color'));colorReset.dataset.resetSource='color';detail.append(label,colorReset);}
    slider(detail,'azimuth','Направление',-180,180,1);slider(detail,'elevation','Угол к поверхности',10,90,.5);
-   const del=el('button','source-delete','Удалить '+(dark?'затемнение':'свет'));del.disabled=sources.length===1;del.onclick=()=>remove(source.id);detail.append(del);card.append(detail);root.append(card);cards.set(source.id,{card,blend,color,controls});
+   const del=el('button','source-delete','Удалить '+(dark?'затемнение':'свет'));del.disabled=sources.length===1;del.onclick=()=>remove(source.id);detail.append(del);card.append(detail);root.append(card);const resets=[...card.querySelectorAll('[data-reset-source]')];
+   if(dark)resets.push(controls.get('richness').reset);
+   cards.set(source.id,{card,blend,color,controls,resets});
   }
   update(sources,selected);
  }
  function update(sources,selected){
   for(const source of sources){const c=cards.get(source.id);if(!c)continue;c.card.classList.toggle('selected',source.id===selected);c.card.classList.toggle('disabled-source',!source.enabled);c.blend.checked=!['neutral','none'].includes(source.blendMode);if(c.color)c.color.value=source.color;
    for(const [key,{input,out}]of c.controls){input.value=source[key]??.15;out.textContent=format(key,Number(input.value));input.disabled=!source.enabled||(key==='richness'&&!c.blend.checked);}
-   for(const button of c.card.querySelectorAll('[data-reset-source]'))showReset(button,dirty(source,button.dataset.resetSource==='all'?null:button.dataset.resetSource));
+   for(const button of c.resets)showReset(button,dirty(source,button.dataset.resetSource==='all'?null:button.dataset.resetSource));
   }
  }
  return {render,update};
