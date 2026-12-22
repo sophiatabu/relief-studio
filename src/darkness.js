@@ -55,7 +55,9 @@ export function createDarkness(){
       const t=fields[p*5+3];
       for(let c=0;c<3;c++){
        const a=fields[p*5+c],full=shadowChannelMultiplier(chroma[c],surface?a:fields[p*5]);let value=clamp(a+t*(full-a));
-       if(screen){value*=base[c];value=1-(1-value)*(1-(base[c]/peak)*fields[p*5+4]*.25);}out[c]=value;
+       // Solid fills keep their pigment on the material. Apply light as a neutral lift.
+       if(scope==='solid')value=1-(1-value)*(1-fields[p*5+4]*.25);
+       else if(screen){value*=base[c];value=1-(1-value)*(1-(base[c]/peak)*fields[p*5+4]*.25);}out[c]=value;
       }
       setGradientPixel(entry.texture,p*4,out[0],out[1],out[2]);
      }
@@ -78,10 +80,12 @@ export function createDarkness(){
     return entry.texture;
    };
    model.traverse(mesh=>{if(!mesh.isMesh||mesh.userData.role==='svg-effect')return;const g=mesh.geometry,p=g.attributes.position;if(!g.userData.badgeUV){const uv=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){uv[2*i]=(p.getX(i)+152)/304;uv[2*i+1]=(p.getY(i)+152)/304;}g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.userData.badgeUV=true;}
-    const role=mesh.userData.role,isEnamel=role==='enamel'||role==='light',fields=isEnamel?surfaceFields:metalFields,screen=(isEnamel?surfaceLights:metalLights).length>0,solidSvgFill=!!mesh.userData.solidSvgFill;
+    const role=mesh.userData.role,isEnamel=role==='enamel'||role==='light',fields=isEnamel?surfaceFields:metalFields,screen=(isEnamel?surfaceLights:metalLights).length>0;
     if(!screen&&mesh.material.userData.screenBase){mesh.material.color.copy(mesh.material.userData.screenBase);delete mesh.material.userData.screenBase;changed=true;}
     const preservePigment=!!mesh.material.userData.solidSvgFill;
-    const map=preservePigment?(isEnamel?flatSurface:flatMetal):mesh.material.userData.svgAppearance&&model.svgAppearance?sourceMap(model.svgAppearance,fields,screen,isEnamel?'surface':'contour'):(screen||(isEnamel&&chromatic))?colouredMap(mesh.material,fields,screen,isEnamel?'surface':'contour'):surface&&role!=='rim'&&role!=='pin'?enamel:metal;
+    const solidSurface=preservePigment&&isEnamel&&chromatic
+     ? colouredMap(mesh.material,fields,false,'solid') : flatSurface;
+    const map=preservePigment?(isEnamel?solidSurface:flatMetal):mesh.material.userData.svgAppearance&&model.svgAppearance?sourceMap(model.svgAppearance,fields,screen,isEnamel?'surface':'contour'):(screen||(isEnamel&&chromatic))?colouredMap(mesh.material,fields,screen,isEnamel?'surface':'contour'):surface&&role!=='rim'&&role!=='pin'?enamel:metal;
     if(screen&&!preservePigment&&!mesh.material.userData.screenBase){mesh.material.userData.screenBase=mesh.material.color.clone();mesh.material.color.set(0xffffff);changed=true;}
     if(mesh.material.map!==map){mesh.material.map=map;mesh.material.needsUpdate=true;changed=true;}
    });

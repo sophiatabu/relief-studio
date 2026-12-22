@@ -22,9 +22,10 @@ export function createLightCards(root,{change,remove,reset,dirty}){
    slider(influence,'surfaceInfluence','На поверхности',0,1,.01);
    slider(influence,'contourInfluence','На контуре',0,1,.01);
    card.append(influence);
-   const detail=el('details','source-details');detail.append(el('summary','',dark?'Цвета и положение':'Цвет и положение'));
-   const blendLabel=el('label','inline-check'),blend=el('input');blend.type='checkbox';blend.setAttribute('aria-label',title+': '+(dark?'сохранить сочность':'мягкое высветление'));blend.onchange=()=>{source.blendMode=blend.checked?(dark?'multiply':'screen'):(dark?'neutral':'none');change(source);};blendLabel.append(blend,el('span','',dark?'Сохранить сочность цветов':'Мягко высветлять цвета'));detail.append(blendLabel);blendLabel.hidden=strip;
-   slider(detail,'richness',dark?'Сочность в тени':'Сила высветления',0,1,.05);if(strip)detail.lastElementChild.hidden=true;
+   const detail=el('details','source-details');detail.append(el('summary','',dark?'Положение':'Цвет и положение'));
+   const blendParent=dark?card:detail;
+   const blendLabel=el('label','inline-check'),blend=el('input');blend.type='checkbox';blend.setAttribute('aria-label',title+': '+(dark?'Сочнее в тенях':'мягкое высветление'));blend.onchange=()=>{source.blendMode=blend.checked?(dark?'multiply':'screen'):(dark?'neutral':'none');change(source);};blendLabel.append(blend,el('span','',dark?'Сочнее в тенях':'Мягко высветлять цвета'));blendParent.append(blendLabel);blendLabel.hidden=strip;
+   slider(blendParent,'richness',dark?'Сочность в тени':'Сила высветления',0,1,dark ? .01 : .05);if(strip)detail.lastElementChild.hidden=true;
    let color;
    if(!dark){const label=el('label','source-colour','Цвет света');color=el('input');color.type='color';color.setAttribute('aria-label',title+': цвет света');color.oninput=()=>{source.color=color.value;change(source);};label.append(color);const colorReset=resetButton('Сбросить '+title+': цвет света',()=>reset(source,'color'));colorReset.dataset.resetSource='color';detail.append(label,colorReset);}
    slider(detail,'azimuth','Направление',-180,180,1);slider(detail,'elevation','Угол к поверхности',10,90,.5);
